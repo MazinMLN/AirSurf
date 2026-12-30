@@ -1,0 +1,35 @@
+name: Build AirSurf
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build unsigned Apple TV app
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk appletvos --show-sdk-version || xcodebuild -downloadPlatform tvOS
+          xcodebuild -project AirSurf.xcodeproj -scheme AirSurf \
+            -configuration Release -destination 'generic/platform=tvOS' \
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            AIRSURF_BUNDLE_ID=org.personal.airsurf \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          app="$RUNNER_TEMP/build/Build/Products/Release-appletvos/AirSurf.app"
+          test -x "$app/AirSurf"
+          plutil -extract MinimumOSVersion raw "$app/Info.plist"
+          mkdir Payload
+          ditto "$app" Payload/AirSurf.app
+          zip -qry AirSurf.ipa Payload
+          unzip -tq AirSurf.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirSurf-tvOS
+          path: AirSurf.ipa
+          if-no-files-found: error
